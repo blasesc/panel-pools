@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mis pools — panel en vivo</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f7;--card:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c3c2b7;--line:rgba(11,11,11,.10);--s1:#2a78d6;--good:#006300;--bad:#d03b3b;--warn:#fab219}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--card:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--line:rgba(255,255,255,.10);--s1:#3987e5;--good:#0ca30c;--bad:#e66767}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.muted{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.fng{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+.fng b{font-size:44px;line-height:1}
+.meter{height:10px;border-radius:5px;background:var(--grid);position:relative;margin:8px 0 4px}
+.meter i{position:absolute;top:-4px;width:6px;height:18px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 2px var(--card);transform:translateX(-3px)}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:12px}
+.kpis .card{margin:0}
+.kpis .v{font-size:30px;font-weight:600;margin:4px 0}
+.label{font-size:13px;color:var(--ink2)}
+.good{color:var(--good)}.bad{color:var(--bad)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0 0}
+dt{font-size:12px;color:var(--muted)}dd{margin:2px 0 0;font-weight:600}
+.badge{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 9px;margin-left:8px;white-space:nowrap}
+.range{height:8px;border-radius:4px;background:var(--grid);position:relative;margin:16px 0 4px}
+.range i{position:absolute;top:-4px;width:6px;height:16px;border-radius:3px;background:var(--s1);box-shadow:0 0 0 2px var(--card);transform:translateX(-3px)}
+details{margin-top:12px}summary{cursor:pointer;color:var(--ink2);font-size:13px}
+form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px}
+label{font-size:12px;color:var(--ink2);display:flex;flex-direction:column;gap:3px}
+input,button{font:inherit;color:var(--ink);background:var(--page);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
+button{cursor:pointer}
+.alert{border-left:4px solid var(--warn)}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--muted);font-size:12px}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:13px;display:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+table{border-collapse:collapse;font-size:13px;width:100%}td,th{padding:4px 8px;border-bottom:1px solid var(--grid);text-align:right}td:first-child,th:first-child{text-align:left}
+.scroll{max-height:260px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Mis pools de liquidez</h1><div class="muted" id="wallet"></div></div>
+  <div><span class="muted" id="status">Cargando…</span> <button id="refresh">Actualizar</button></div>
+</header>
+<section class="card" id="fng"><span class="muted">Cargando índice de miedo y codicia…</span></section>
+<div id="alerts"></div>
+<section class="kpis" id="kpis"></section>
+<div id="pools"></div>
+<section class="card">
+  <details><summary>Añadir otra pool de Raydium</summary>
+    <form id="addsol"><label style="flex:1;min-width:260px">Dirección del NFT de la posición (o de la posición)<input name="address" required spellcheck="false"></label><button>Añadir</button></form>
+    <p class="muted" id="addmsg">En BNB Chain y Base las pools nuevas aparecen solas. En Solana hay que pegar aquí la dirección, visible en Solscan o Raydium.</p>
+  </details>
+</section>
+<section class="card">
+  <h2>Pools alternativas</h2>
+  <div class="muted">Cuánto habría generado cada una con 1.000 $ y un rango de ±10 %, parecido al tuyo. Se recalcula cada hora.</div>
+  <div class="muted">BGCI queda fuera: a 28/12 su respaldo era 100 % USDC y Reserve tiene propuesto cerrarlo.</div>
+  <div id="altsum" style="margin:10px 0"></div>
+  <div style="overflow-x:auto" id="alts"><span class="muted">Calculando…</span></div>
+  <p class="muted">Fees: volumen medio de 7 y 30 días, comisión que llega al proveedor y liquidez activa de hoy. Supone que el precio no sale del rango; si sale, se deja de cobrar. Cartera 30 d: cuánto ha variado en dólares tener mitad y mitad de los dos tokens, sin contar la pérdida impermanente. Cambiar de pool cuesta comisiones y gas. Son estimaciones, no una recomendación.</p>
+</section>
+<section class="card">
+  <h2>Evolución del total</h2>
+  <div class="muted">Valor de todas las pools (sin fees pendientes) frente al capital aportado, en dólares. Los días anteriores al 28/12 están reconstruidos con precios de cierre.</div>
+  <div style="position:relative;margin-top:12px"><div id="chart"></div><div class="tip" id="tip"></div></div>
+  <details><summary>Ver como tabla</summary><div class="scroll" id="table"></div></details>
+</section>
+<p class="muted">Fuentes: cadenas BNB, Base y Solana (lectura pública), DexScreener (precios), alternative.me (miedo y codicia). Se actualiza cada 60 s mientras esta página esté abierta. Los datos que edites se guardan solo en este navegador. No incluye tokens sueltos en las wallets, posiciones ya cerradas, recompensas extra de Raydium ni comisiones de gas. No es asesoramiento financiero.</p>
+</main>
+<script>
+/* La configuración vive solo en este dispositivo */
+(()=>{ const h=location.hash.match(/^#c=(.+)$/); if(h){ try{ guardarCodigo(h[1]); }catch(e){} history.replaceState(null,"",location.pathname); } })();
+function guardarCodigo(codigo){
+  const c=JSON.parse(atob(codigo.replace(/\s+/g,"")));
+  if(!/^0x[0-9a-fA-F]{40}$/.test(c.wallet)) throw new Error("código no válido");
+  localStorage.setItem("pools-cfg",JSON.stringify(c));
+}
+const CFG = JSON.parse(localStorage.getItem("pools-cfg")||"null") || {};
+const WALLET = CFG.wallet || "0x0000000000000000000000000000000000000000";
+const DEXES = [
+ {key:"bsc-pancake",chain:"bsc",name:"PancakeSwap V3",net:"BNB Chain",rpc:["https://bsc-dataseed.bnbchain.org","https://bsc-mainnet.public.blastapi.io"],npm:"0x46A15B0b27311cedF172AB29E4f4766fbE7F4364",factory:"0x0BFbCF9fa4f9C56B0F40a671Ad40E0805a091865"},
+ {key:"bsc-uni",chain:"bsc",name:"Uniswap V3",net:"BNB Chain",rpc:["https://bsc-dataseed.bnbchain.org","https://bsc-mainnet.public.blastapi.io"],npm:"0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613",factory:"0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7"},
+ {key:"base-pancake",chain:"base",name:"PancakeSwap V3",net:"Base",rpc:["https://base-rpc.publicnode.com","https://1rpc.io/base"],npm:"0x46A15B0b27311cedF172AB29E4f4766fbE7F4364",factory:"0x0BFbCF9fa4f9C56B0F40a671Ad40E0805a091865"},
+ {key:"base-uni",chain:"base",name:"Uniswap V3",net:"Base",rpc:["https://base-rpc.publicnode.com","https://1rpc.io/base"],npm:"0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1",factory:"0x33128a8fC17869897dcE68Ed026d694621f6FDfD"}
+];
+/* Datos de partida de la posición abierta, leídos de la cadena el 28/12/2026 */
+const SEED = CFG.seed || {};
+const HISTORY = CFG.history || [];
+
+/* Solana · Raydium CLMM */
+const SOL_WALLET = CFG.solWallet || "";
+const SOL = {key:"sol",chain:"solana",name:"Raydium CLMM",net:"Solana",rpc:"https://solana-rpc.publicnode.com",program:"CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"};
+const SOL_KNOWN = CFG.solKnown || [];
+
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const usd = v => v.toLocaleString("es-ES",{style:"currency",currency:"USD",currencyDisplay:"narrowSymbol",useGrouping:"always"});
+const num = (v,d=4) => v.toLocaleString("es-ES",{maximumFractionDigits:d});
+const signed = v => (v>0?"+":v<0?"−":"")+usd(Math.abs(v));
+const pct = v => (v>0?"+":v<0?"−":"")+Math.abs(v).toLocaleString("es-ES",{maximumFractionDigits:2})+" %";
+const cls = v => v>0?"good":v<0?"bad":"";
+const today = () => { const d=new Date(); return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const load = () => { try { return JSON.parse(localStorage.getItem("pools-v1"))||{}; } catch { return {}; } };
+let store = load(), busy = false, last = [], metaCache = {};
+const save = () => localStorage.setItem("pools-v1", JSON.stringify(store));
+
+async function getJSON(url, opts){
+  const r = await fetch(url, {...opts, signal:AbortSignal.timeout(15000)});
+  if(!r.ok) throw new Error(r.status+" "+new URL(url).host);
+  return r.json();
+}
+async function call(dex, to, data, from){
+  let err;
+  for(const url of dex.rpc){
+    try{
+      const j = await getJSON(url,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[from?{to,data,from}:{to,data},"latest"]})});
+      if(j.error) throw new Error(j.error.message);
+      return j.result;
+    }catch(e){ err=e; }
+  }
+  throw err;
+}
+const hex = v => BigInt(v).toString(16).padStart(64,"0");
+const word = (d,i) => BigInt("0x"+d.slice(2+64*i, 66+64*i));
+const addr = (d,i) => "0x"+d.slice(26+64*i, 66+64*i);
+const int24 = v => Number(BigInt.asIntN(24, v));
+function str(d){
+  if(d.length<=66) return d.slice(2).match(/../g).map(h=>String.fromCharCode(parseInt(h,16))).join("").replace(/\0/g,"");
+  const n=Number(word(d,1));
+  return new TextDecoder().decode(new Uint8Array(d.slice(130,130+2*n).match(/../g).map(h=>parseInt(h,16))));
+}
+async function token(dex, a){
+  const k = dex.chain+a;
+  if(!metaCache[k]){
+    const [d,s] = await Promise.all([call(dex,a,"0x313ce567"), call(dex,a,"0x95d89b41")]);
+    metaCache[k] = {address:a.toLowerCase(), decimals:Number(word(d,0)), symbol:str(s).slice(0,16)};
+  }
+  return metaCache[k];
+}
+function amounts(L, sp, lo, hi, d0, d1){
+  const sa=Math.pow(1.0001,lo/2), sb=Math.pow(1.0001,hi/2), s=Math.min(Math.max(sp,sa),sb);
+  return [L*(1/s-1/sb)/10**d0, L*(s-sa)/10**d1];
+}
+async function readPosition(dex, id){
+  const p = await call(dex, dex.npm, "0x99fbab88"+hex(id));
+  const [t0,t1] = await Promise.all([token(dex,addr(p,2)), token(dex,addr(p,3))]);
+  const fee = word(p,4), lo=int24(word(p,5)), hi=int24(word(p,6)), L=word(p,7);
+  const pool = addr(await call(dex, dex.factory, "0x1698ee82"+hex(t0.address)+hex(t1.address)+hex(fee)),0);
+  const max = (1n<<128n)-1n;
+  const [slot, col] = await Promise.all([
+    call(dex, pool, "0x3850c7bd"),
+    call(dex, dex.npm, "0xfc6f7865"+hex(id)+hex(WALLET)+hex(max)+hex(max), WALLET)]);
+  const sp = Number(word(slot,0))/2**96, tick=int24(word(slot,1));
+  const key = dex.key+":"+id;
+  const [a0,a1] = amounts(Number(L), sp, lo, hi, t0.decimals, t1.decimals);
+  return {key,id,dex,t0,t1,fee:Number(fee)/1e4,lo,hi,tick,L,pool,a0,a1,
+          f0:Number(word(col,0))/10**t0.decimals, f1:Number(word(col,1))/10**t1.decimals};
+}
+async function prices(x){
+  const j = await getJSON(`https://api.dexscreener.com/latest/dex/pairs/${x.dex.chain}/${x.pool}`);
+  const p = j.pairs && j.pairs[0];
+  if(!p) throw new Error("sin precio para "+x.t0.symbol+"/"+x.t1.symbol);
+  const base = +p.priceUsd, quote = base / +p.priceNative;
+  const t0IsBase = p.baseToken.address.toLowerCase()===x.t0.address.toLowerCase();
+  if(x.t0.symbol==="?"){ x.t0.symbol=(t0IsBase?p.baseToken:p.quoteToken).symbol.slice(0,16); x.t1.symbol=(t0IsBase?p.quoteToken:p.baseToken).symbol.slice(0,16); }
+  x.p0 = t0IsBase?base:quote; x.p1 = t0IsBase?quote:base;
+  x.value = x.a0*x.p0 + x.a1*x.p1;
+  x.pending = x.f0*x.p0 + x.f1*x.p1;
+}
+async function scan(dex){
+  const n = Number(word(await call(dex, dex.npm, "0x70a08231"+hex(WALLET)),0));
+  const ids = await Promise.all([...Array(n).keys()].map(async i =>
+    word(await call(dex, dex.npm, "0x2f745c59"+hex(WALLET)+hex(i)),0).toString()));
+  const out=[];
+  for(const id of ids){
+    const p = await call(dex, dex.npm, "0x99fbab88"+hex(id));
+    if(word(p,7)===0n && !SEED[dex.key+":"+id] && !store[dex.key+":"+id]) continue;
+    const x = await readPosition(dex,id); await prices(x);
+    if(x.value+x.pending >= 1 || SEED[x.key] || store[x.key]) out.push(x);
+  }
+  return out;
+}
+
+/* ---- Solana ---- */
+const B58="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58e(b){ let n=0n; for(const x of b) n=n*256n+BigInt(x); let s=""; while(n){ s=B58[Number(n%58n)]+s; n/=58n; } for(const x of b){ if(x) break; s="1"+s; } return s; }
+function b58d(s){ let n=0n; for(const c of s){ const i=B58.indexOf(c); if(i<0) throw new Error("dirección no válida"); n=n*58n+BigInt(i); } const out=new Uint8Array(32); for(let k=31;k>=0;k--){ out[k]=Number(n&255n); n>>=8n; } return out; }
+const P=2n**255n-19n;
+function modpow(b,e){ let r=1n; b%=P; while(e){ if(e&1n) r=r*b%P; b=b*b%P; e>>=1n; } return r; }
+const EDD=(P-121665n)*modpow(121666n,P-2n)%P;
+function onCurve(h){ let y=0n; for(let k=31;k>=0;k--) y=y*256n+BigInt(h[k]); y&=(1n<<255n)-1n; if(y>=P) return false; const u=(y*y-1n+P)%P, v=(EDD*y*y+1n)%P, x2=u*modpow(v,P-2n)%P; return x2===0n || modpow(x2,(P-1n)/2n)===1n; }
+const sha = async bytes => new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+const pdaCache={};
+async function pda(seeds){
+  const id=seeds.map(x=>x.join(",")).join("|");
+  if(pdaCache[id]) return pdaCache[id];
+  const tail=[...b58d(SOL.program), ...new TextEncoder().encode("ProgramDerivedAddress")];
+  for(let bump=255;bump>=0;bump--){
+    const h=await sha(new Uint8Array([...seeds.flatMap(x=>[...x]),bump,...tail]));
+    if(!onCurve(h)) return pdaCache[id]=b58e(h);
+  }
+}
+async function accounts(keys){
+  const j=await getJSON(SOL.rpc,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getMultipleAccounts",params:[keys,{encoding:"base64",commitment:"confirmed"}]})});
+  if(j.error) throw new Error(j.error.message);
+  return j.result.value.map(a=>a&&{owner:a.owner,d:Uint8Array.from(atob(a.data[0]),c=>c.charCodeAt(0))});
+}
+const le=(d,o,n)=>{ let v=0n; for(let k=n-1;k>=0;k--) v=v*256n+BigInt(d[o+k]); return v; };
+const i32=(d,o)=>Number(BigInt.asIntN(32,le(d,o,4)));
+const pk=(d,o)=>b58e(d.slice(o,o+32));
+const posDisc = async () => (await sha(new TextEncoder().encode("account:PersonalPositionState"))).slice(0,8).join();
+/* acepta la dirección de la posición o la del NFT de la posición */
+async function resolvePosition(input){
+  const derived=await pda([new TextEncoder().encode("position"), b58d(input)]);
+  const [direct,fromMint]=await accounts([input,derived]);
+  const disc=await posDisc();
+  const ok=a=>a && a.owner===SOL.program && a.d.slice(0,8).join()===disc;
+  if(ok(direct)) return input;
+  if(ok(fromMint)) return derived;
+  return null;
+}
+async function readRaydium(address){
+  const [pos]=await accounts([address]);
+  if(!pos) return null;                                   /* posición cerrada */
+  const d=pos.d, poolId=pk(d,41), lo=i32(d,73), hi=i32(d,77), L=le(d,81,16);
+  const [pool]=await accounts([poolId]), p=pool.d;
+  const m0=pk(p,73), m1=pk(p,105), d0=p[233], d1=p[234], spacing=Number(le(p,235,2));
+  const sp=Number(le(p,253,16))/2**64, tick=i32(p,269);
+  const span=spacing*60, starts=[lo,hi].map(t=>Math.floor(t/span)*span);
+  const arrays=await accounts(await Promise.all(starts.map(st=>{
+    const be=new Uint8Array(4); new DataView(be.buffer).setInt32(0,st);
+    return pda([new TextEncoder().encode("tick_array"), b58d(poolId), be]);
+  })));
+  const M=1n<<128n, mod=v=>((v%M)+M)%M;
+  const fee=k=>{
+    const g=le(p,277+16*k,16);
+    const out=[lo,hi].map((t,n)=>le(arrays[n].d, 44+((t-starts[n])/spacing)*168+36+16*k, 16));
+    const below = tick>=lo ? out[0] : mod(g-out[0]);
+    const above = tick<hi ? out[1] : mod(g-out[1]);
+    const inside=mod(g-below-above);
+    return le(d,129+8*k,8) + L*mod(inside-le(d,97+16*k,16))/(1n<<64n);
+  };
+  const [a0,a1]=amounts(Number(L),sp,lo,hi,d0,d1);
+  return {key:"sol:"+address,id:address.slice(0,6)+"…",dex:SOL,pool:poolId,fee:null,lo,hi,tick,L,a0,a1,
+          t0:{address:m0,decimals:d0,symbol:"?"},t1:{address:m1,decimals:d1,symbol:"?"},
+          f0:Number(fee(0))/10**d0, f1:Number(fee(1))/10**d1};
+}
+async function scanSolana(){
+  const out=[];
+  for(const address of [...new Set([...SOL_KNOWN, ...(store.solPositions||[])])]){
+    const x=await readRaydium(address);
+    if(!x) continue;
+    await prices(x); out.push(x);
+  }
+  return out;
+}
+
+/* Precio de un token al empezar el mes (GeckoTerminal) */
+async function priceAt(x, t, ts){
+  const net = x.dex.chain;
+  const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${net}/pools/${x.pool}/ohlcv/hour?limit=1&before_timestamp=${ts+3600}&currency=usd&token=${t.address}`);
+  return j.data.attributes.ohlcv_list[0][4];
+}
+async function track(x){
+  const d = store[x.key] || (SEED[x.key] ? structuredClone(SEED[x.key]) : {});
+  const L = x.L.toString(), monthId = today().slice(0,7);
+  /* Cobro de fees: lo pendiente baja respecto a la última lectura */
+  if(d.last && x.f0 <= d.last.f0*0.5 && x.f1 <= d.last.f1*0.5 && d.last.pending > 0.05){
+    const got = d.last.pending - x.pending;
+    d.collected = (d.collected||0)+got; d.outside = (d.outside||0)+got; d.unspent = (d.unspent||0)+got;
+  }
+  if(!d.liquidity) d.liquidity = L;
+  else if(d.liquidity!==L && x.L>0n){
+    const delta = x.value * (1 - Number(d.liquidity)/Number(x.L));   /* $ añadidos (+) o retirados (−) */
+    const reinvested = Math.min(Math.max(delta,0), d.unspent||0);
+    d.outside = (d.outside||0)-reinvested; d.unspent = (d.unspent||0)-reinvested;
+    const rest = delta-reinvested;
+    if(d.invested!=null && Math.abs(rest)>1){ d.changed = true; d.suggested = Math.round(((d.suggested??d.invested)+rest)*100)/100; }
+    d.liquidity = L;
+  }
+  if(d.invested!=null && d.opened){
+    if(d.opened.slice(0,7)===monthId) d.month = {id:monthId,value:d.invested,fees:0,deposits:0,outsideStart:0};
+    else if(!d.month || d.month.id!==monthId){
+      try{
+        const now=new Date(), ts=Math.floor(new Date(now.getFullYear(),now.getMonth(),1)/1000);
+        const [p0,p1] = await Promise.all([priceAt(x,x.t0,ts), priceAt(x,x.t1,ts)]);
+        const sp = Math.sqrt(p0/p1*10**(x.t1.decimals-x.t0.decimals));
+        const [a0,a1] = amounts(Number(x.L),sp,x.lo,x.hi,x.t0.decimals,x.t1.decimals);
+        d.month = {id:monthId,value:a0*p0+a1*p1,fees:d.last?d.last.pending:0,deposits:0,outsideStart:d.outside||0,estimated:true};
+      }catch(e){ console.warn("Sin dato de inicio de mes",e); }
+    }
+  }
+  d.last = {f0:x.f0,f1:x.f1,pending:x.pending};
+  store[x.key]=d; x.d=d;
+  x.ready = d.invested!=null && !!d.opened;
+  if(x.ready){
+    x.net = x.value + x.pending + (d.outside||0) - d.invested;
+    x.generated = (d.collected||0) + x.pending;
+    x.days = Math.max(1, Math.round((new Date(today()) - new Date(d.opened))/864e5));
+    if(d.month && d.month.id===monthId){
+      const outsideMonth = (d.outside||0) - (d.month.outsideStart||0);
+      x.monthStart = d.month.value + d.month.fees + d.month.deposits;
+      x.month = x.value + x.pending + outsideMonth - x.monthStart;
+    }
+  }
+}
+
+function kpi(label, value, sub, c=""){
+  return `<div class="card"><div class="label">${label}</div><div class="v ${c}">${value}</div><div class="muted">${sub}</div></div>`;
+}
+function renderTotals(list){
+  const ok = list.filter(x=>x.ready), sum = f => ok.reduce((a,x)=>a+f(x),0);
+  const inv=sum(x=>x.d.invested), val=sum(x=>x.value), pend=sum(x=>x.pending), net=sum(x=>x.net);
+  const withMonth = ok.filter(x=>x.month!=null);
+  const m = withMonth.reduce((a,x)=>a+x.month,0), ms = withMonth.reduce((a,x)=>a+x.monthStart,0);
+  const gen = sum(x=>x.generated), capDays = sum(x=>x.d.invested*x.days);
+  const monthName = new Date().toLocaleDateString("es-ES",{month:"long"});
+  $("kpis").innerHTML = !ok.length ? "" :
+    kpi("Dinero invertido", usd(inv), "Capital neto que has aportado") +
+    kpi("Resultado neto total", signed(net), inv?pct(net/inv*100)+" desde la apertura":"", cls(net)) +
+    kpi("Rendimiento de "+monthName, withMonth.length?signed(m):"—", withMonth.length&&ms?pct(m/ms*100)+(withMonth.some(x=>x.d.month.estimated)?" · punto de partida estimado":""):"Sin dato de inicio de mes", cls(m)) +
+    kpi("Valor actual en pools", usd(val), "Sin contar fees pendientes") +
+    kpi("Fees por cobrar", usd(pend), "Listas para hacer claim") +
+    kpi("Fees generadas", usd(gen), capDays?`≈ ${num(gen/capDays*36500,0)} % anual, extrapolado de pocas semanas o meses`:"");
+}
+function renderPool(x){
+  const d=x.d, inRange = x.tick>=x.lo && x.tick<x.hi;
+  const price = t => Math.pow(1.0001,t)*10**(x.t0.decimals-x.t1.decimals);
+  const pos = Math.min(100,Math.max(0,(x.tick-x.lo)/(x.hi-x.lo)*100));
+  const hodl = d.hodl ? d.hodl[0]*x.p0 + d.hodl[1]*x.p1 : null;
+  const vsHodl = hodl!=null ? x.value+x.pending+(d.outside||0)-hodl : null;
+  const cell=(t,v,c="")=>`<div><dt>${t}</dt><dd class="${c}">${v}</dd></div>`;
+  return `<section class="card ${x.ready&&!d.changed?"":"alert"}" data-key="${x.key}">
+  <h2>${esc(x.t0.symbol)} / ${esc(x.t1.symbol)} <span class="muted">${x.dex.name} · ${x.dex.net}${x.fee!=null?" · "+num(x.fee)+" %":""} · #${x.id}</span>
+  <span class="badge">${x.L===0n?"■ Cerrada":inRange?"✓ En rango, generando fees":"⚠ Fuera de rango, sin fees"}</span></h2>
+  ${x.ready?"":"<p><b>Pool nuevo detectado.</b> Dime cuándo lo abriste y cuánto metiste (en dólares) para calcular la rentabilidad.</p>"}
+  ${d.changed?"<p><b>Has metido o sacado dinero en este pool.</b> He propuesto el nuevo capital aportado según la liquidez; corrígelo si no cuadra y guarda.</p>":""}
+  <dl>
+   ${cell("Valor actual",usd(x.value))}
+   ${cell("Composición",`${num(x.a0)} ${esc(x.t0.symbol)}<br>${num(x.a1,6)} ${esc(x.t1.symbol)}`)}
+   ${cell("Por cobrar",`${usd(x.pending)}<br><span class="muted">${num(x.f0,5)} ${esc(x.t0.symbol)} + ${num(x.f1,8)} ${esc(x.t1.symbol)}</span>`)}
+   ${x.ready?cell("Aportado / apertura",`${usd(d.invested)}<br><span class="muted">${d.opened.split("-").reverse().join("/")} · ${x.days} días</span>`):""}
+   ${x.ready?cell("Resultado neto",`${signed(x.net)} (${pct(x.net/d.invested*100)})`,cls(x.net)):""}
+   ${x.ready?cell("Fees generadas",`${usd(x.generated)}<br><span class="muted">≈ ${num(x.generated/d.invested/x.days*36500,0)} % anual</span>`):""}
+   ${x.month!=null?cell("Este mes",signed(x.month),cls(x.month)):""}
+   ${vsHodl!=null?cell("Frente a guardar los tokens",signed(vsHodl),cls(vsHodl)):""}
+   ${cell("Precios",`${esc(x.t0.symbol)} ${usd(x.p0)}<br>${esc(x.t1.symbol)} ${usd(x.p1)}`)}
+  </dl>
+  <div class="range"><i style="left:${pos}%"></i></div>
+  <div class="scale"><span>mín. ${num(price(x.lo),6)}</span><span>actual ${num(price(x.tick),6)} ${esc(x.t1.symbol)} por ${esc(x.t0.symbol)}</span><span>máx. ${num(price(x.hi),6)}</span></div>
+  <details ${x.ready&&!d.changed?"":"open"}><summary>Editar mis datos de este pool</summary>
+   <form>
+    <label>Fecha de apertura<input type="date" name="opened" required value="${d.opened||""}" max="${today()}"></label>
+    <label>Capital neto aportado ($)<input type="number" name="invested" step="0.01" min="0.01" required value="${(d.changed?d.suggested:d.invested)??""}"></label>
+    <label>Fees cobradas en total ($)<input type="number" name="collected" step="0.01" min="0" value="${(d.collected||0).toFixed(2)}"></label>
+    <label>…de ellas sin reinvertir ($)<input type="number" name="outside" step="0.01" min="0" value="${(d.outside||0).toFixed(2)}"></label>
+    <button>Guardar</button>
+   </form></details></section>`;
+}
+function renderPools(list){
+  /* no repintar mientras se está escribiendo en un formulario */
+  if(document.activeElement && document.activeElement.closest("#pools form")) return;
+  const open = new Set([...document.querySelectorAll("#pools details[open]")].map(e=>e.closest("section").dataset.key));
+  $("pools").innerHTML = list.length ? list.map(renderPool).join("") : '<section class="card">No encuentro posiciones abiertas en esta wallet.</section>';
+  document.querySelectorAll("#pools section").forEach(s=>{ if(open.has(s.dataset.key)) s.querySelector("details").open=true; });
+}
+document.addEventListener("submit", e=>{
+  e.preventDefault();
+  if(e.target.id==="addsol") return;
+  const key=e.target.closest("section").dataset.key, f=new FormData(e.target), d=store[key], x=last.find(p=>p.key===key);
+  const invested=+f.get("invested");
+  if(d.changed && d.month && d.invested!=null && d.opened.slice(0,7)!==d.month.id) d.month.deposits += invested-d.invested;
+  if(d.opened!==f.get("opened")) delete d.month;
+  Object.assign(d,{opened:f.get("opened"),invested,collected:+f.get("collected"),outside:+f.get("outside"),changed:false,liquidity:x.L.toString()});
+  delete d.suggested;
+  save(); document.activeElement.blur(); refresh();
+});
+
+$("addsol").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const input=new FormData(e.target).get("address").trim();
+  $("addmsg").textContent="Comprobando…";
+  try{
+    const address=await resolvePosition(input);
+    if(!address){ $("addmsg").textContent="No encuentro una posición Raydium CLMM en esa dirección."; return; }
+    store=load(); store.solPositions=[...new Set([...(store.solPositions||[]),address])]; save();
+    e.target.reset(); document.activeElement.blur(); $("addmsg").textContent="Añadida. Completa abajo la fecha y lo invertido."; refresh(true);
+  }catch(err){ $("addmsg").textContent="No he podido comprobarla: "+err.message; }
+});
+
+async function fearGreed(){
+  try{
+    const [now,prev] = (await getJSON("https://api.alternative.me/fng/?limit=2")).data;
+    const v=+now.value, names={"Extreme Fear":"Miedo extremo","Fear":"Miedo","Neutral":"Neutral","Greed":"Codicia","Extreme Greed":"Codicia extrema"};
+    $("fng").className="card fng";
+    $("fng").innerHTML=`<b>${v}</b><div><div><strong>${names[now.value_classification]||esc(now.value_classification)}</strong> <span class="muted">· Fear &amp; Greed Index · ayer ${+prev.value}</span></div>
+      <div class="meter"><i style="left:${v}%"></i></div><div class="scale"><span>0 · miedo</span><span>50</span><span>100 · codicia</span></div></div>`;
+  }catch(e){ if(!$("fng").querySelector("b")) $("fng").innerHTML='<span class="muted">Índice no disponible ahora; se reintenta en 1 minuto.</span>'; }
+}
+
+let chartKey="";
+function renderChart(){
+  if(!document.getElementById("chart")) return;
+  const days = Object.fromEntries(HISTORY.map(([d,v,i])=>[d,[v,i]]));
+  Object.assign(days, store.totalDays||{});
+  const data = Object.keys(days).sort().map(d=>({d,v:days[d][0],i:days[d][1]}));
+  const key = JSON.stringify(data.at(-1))+data.length+innerWidth;
+  if(key===chartKey) return; chartKey=key;
+  const W=Math.max(320,$("chart").clientWidth), H=260, m={l:52,r:12,t:10,b:24};
+  const t=d=>+new Date(d), x0=t(data[0].d), x1=t(data.at(-1).d);
+  const all=data.flatMap(p=>[p.v,p.i]), lo=Math.floor(Math.min(...all)/250)*250, hi=Math.ceil(Math.max(...all)/250)*250;
+  const X=d=>m.l+(t(d)-x0)/(x1-x0||1)*(W-m.l-m.r), Y=v=>m.t+(hi-v)/(hi-lo||1)*(H-m.t-m.b);
+  const fmt=d=>d.split("-").reverse().slice(0,2).join("/");
+  let g="";
+  for(let v=lo;v<=hi;v+=250) g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v.toLocaleString("es-ES",{useGrouping:"always"})} $</text>`;
+  const ticks=W<500?3:6;
+  for(let k=0;k<ticks;k++){const p=data[Math.round(k*(data.length-1)/(ticks-1))]; g+=`<text x="${X(p.d)}" y="${H-4}" text-anchor="${k===0?"start":k===ticks-1?"end":"middle"}">${fmt(p.d)}</text>`;}
+  const path=f=>data.map((p,n)=>(n?"L":"M")+X(p.d).toFixed(1)+" "+Y(f(p)).toFixed(1)).join("");
+  const end=data.at(-1);
+  $("chart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Valor total frente a capital aportado">${g}
+   <path d="${path(p=>p.i)}" fill="none" stroke="var(--ink2)" stroke-width="2" stroke-dasharray="5 4"/>
+   <path d="${path(p=>p.v)}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>
+   <circle cx="${X(end.d)}" cy="${Y(end.v)}" r="4" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/>
+   <line id="cross" y1="${m.t}" y2="${H-m.b}" stroke="var(--axis)" style="display:none"/></svg>
+   <div class="muted"><span style="color:var(--s1)">━</span> Valor de las pools &nbsp; <span>┅</span> Capital aportado</div>`;
+  const svg=$("chart").querySelector("svg");
+  svg.onpointermove=e=>{
+    const px=(e.offsetX)*W/svg.clientWidth;
+    const p=data.reduce((a,b)=>Math.abs(X(b.d)-px)<Math.abs(X(a.d)-px)?b:a);
+    const c=$("cross"); c.setAttribute("x1",X(p.d)); c.setAttribute("x2",X(p.d)); c.style.display="";
+    const tip=$("tip"); tip.style.display="block";
+    tip.innerHTML=`<b>${fmt(p.d)}</b><br>Valor ${usd(p.v)}<br>Aportado ${usd(p.i)}<br><span class="${cls(p.v-p.i)}">${signed(p.v-p.i)}</span>`;
+    tip.style.left=Math.min(X(p.d)+12, W-tip.offsetWidth)+"px"; tip.style.top="8px";
+  };
+  svg.onpointerleave=()=>{ $("tip").style.display="none"; $("cross").style.display="none"; };
+  $("table").innerHTML="<table><tr><th>Día</th><th>Valor</th><th>Aportado</th></tr>"+[...data].reverse().map(p=>`<tr><td>${fmt(p.d)}</td><td>${usd(p.v)}</td><td>${usd(p.i)}</td></tr>`).join("")+"</table>";
+}
+
+/* ---- Monitor de pools alternativas ---- */
+const ALT_RPC = {bsc:{rpc:DEXES[0].rpc}, base:{rpc:DEXES[2].rpc}, arbitrum:{rpc:["https://arbitrum-one-rpc.publicnode.com","https://arb1.arbitrum.io/rpc"]}};
+const MINE = CFG.mine || "";
+const ALT_FIXED = [
+  ...(MINE?[["bsc",MINE]]:[]), ["bsc","0xB4bd7EC1df39806dF478d0Ce540580a118671eEA"], ["bsc","0x4353E8c1CFdE30Dd87f1Ed971d27c8f68439Bd61"],
+  ["base","0x102680f80efa3CAAD7E6F9661A34f48EB646e16F"],
+  ["arbitrum","0x2f5e87C9312fa29aed5c179E456625D79015299c"], ["base","0xC211e1f853A898Bd1302385CCdE55f33a8C4B3f3"]
+];
+/* tokens índice: sus pools nuevas con liquidez suficiente entran solas */
+const INDEX_TOKENS = [["bsc","0x2f8A339B5889FfaC4c5A956787cdA593b3c36867"],["base","0xa0A8481fc246Cd12f75227aBB96220fF5360fad3"]];
+const INDEXES = ["CMC20","BGCI","LCAP"];
+function exposure(a,b){
+  const t=[a,b].map(x=>x.toUpperCase()), idx=t.filter(x=>INDEXES.includes(x)).length;
+  const btc=t.some(x=>x.includes("BTC")), usd=t.some(x=>x.startsWith("USD"));
+  if(idx&&btc) return "Índice + BTC";
+  if(idx&&usd) return "Índice + dólar (mitad fuera de cripto)";
+  if(idx) return "Índice + "+t.find(x=>!INDEXES.includes(x))+" (sin BTC directo)";
+  if(btc) return "BTC + "+t.find(x=>!x.includes("BTC"));
+  return "Otra";
+}
+let geckoNext=0;
+async function gecko(url){
+  for(let i=0;;i++){
+    const wait=geckoNext-Date.now(); geckoNext=Math.max(Date.now(),geckoNext)+7000;
+    if(wait>0) await pause(wait);
+    try{ return await getJSON(url); }
+    catch(e){ if(i===2) throw e; await pause(20000); }
+  }
+}
+async function analysePool(chain,pool){
+  const dex=ALT_RPC[chain], mine=pool===MINE;
+  const pair=(await getJSON(`https://api.dexscreener.com/latest/dex/pairs/${chain}/${pool}`)).pairs?.[0];
+  if(!pair) throw new Error("sin datos");
+  const tvl=pair.liquidity?.usd||0;
+  if(!mine && tvl<100000) return null;
+  const [slot,liq,feeHex,a0,a1]=await Promise.all(["0x3850c7bd","0x1a686502","0xddca3f43","0x0dfe1681","0xd21220a7"].map(d=>call(dex,pool,d)));
+  const t0=await token({...dex,chain},addr(a0,0)), t1=await token({...dex,chain},addr(a1,0));
+  const fee=Number(word(feeHex,0))/1e6, fp=Number(word(slot,5));
+  /* parte de la comisión que se queda el protocolo */
+  const cut = pair.dexId==="pancakeswap" ? ((fp&65535)+Math.floor(fp/65536))/2/1e4 : ((fp%16?1/(fp%16):0)+((fp>>4)?1/(fp>>4):0))/2;
+  const base=+pair.priceUsd, quote=base/+pair.priceNative;
+  const t0Base=pair.baseToken.address.toLowerCase()===t0.address;
+  const p0=t0Base?base:quote, p1=t0Base?quote:base;
+  const sp=Number(word(slot,0))/2**96, sa=sp*Math.sqrt(0.9), sb=sp*Math.sqrt(1.1);
+  const unit=(1/sp-1/sb)/10**t0.decimals*p0+(sp-sa)/10**t1.decimals*p1;
+  const L=1000/unit, share=L/(Number(word(liq,0))+L);
+  const url=`https://api.geckoterminal.com/api/v2/networks/${chain}/pools/${pool}/ohlcv/day?limit=31&token=${t0.address}&currency=`;
+  const usdDays=(await gecko(url+"usd")).data.attributes.ohlcv_list;
+  const ratioDays=(await gecko(url+"token")).data.attributes.ohlcv_list;
+  if(usdDays.length<8) return null;
+  const vol = n => { const d=usdDays.slice(1,n+1); return d.reduce((s,c)=>s+c[5],0)/d.length; };
+  if(!mine && vol(7)>tvl*30) return null;           /* volumen anómalo: probablemente artificial */
+  const apr = v => v*fee*(1-cut)*share*365/1000*100;
+  const n=Math.min(usdDays.length,ratioDays.length,31)-1;
+  const c0=usdDays[0][4]/usdDays[n][4]-1;
+  const c1=(usdDays[0][4]/ratioDays[0][4])/(usdDays[n][4]/ratioDays[n][4])-1;
+  return {pool,chain,mine,dexName:pair.dexId==="pancakeswap"?"PancakeSwap":"Uniswap",s0:t0.symbol,s1:t1.symbol,fee:fee*100,tvl,
+          apr7:apr(vol(7)),apr30:apr(vol(30)),move:(c0+c1)/2*100,days:n};
+}
+const pause = ms => new Promise(r=>setTimeout(r,ms));
+let altBusy=false;
+/* cada pool se guarda según se calcula; solo se repiten las que faltan o tienen más de una hora */
+async function alternatives(){
+  let cache; try{ cache=JSON.parse(localStorage.getItem("pools-alt3")); }catch{}
+  cache=cache||{pools:{}};
+  if(Object.keys(cache.pools).length) renderAlts(cache);
+  if(altBusy) return; altBusy=true;
+  try{
+    const list=ALT_FIXED.map(x=>[...x]);
+    for(const [chain,t] of INDEX_TOKENS){
+      try{
+        for(const p of await getJSON(`https://api.dexscreener.com/token-pairs/v1/${chain}/${t}`)){
+          if(["pancakeswap","uniswap"].includes(p.dexId) && p.labels?.includes("v3") && (p.liquidity?.usd||0)>100000
+             && !list.some(x=>x[1].toLowerCase()===p.pairAddress.toLowerCase())) list.push([chain,p.pairAddress]);
+        }
+      }catch(e){ console.warn(e); }
+    }
+    const due=list.filter(([,pool])=>!(Date.now()-(cache.pools[pool]?.at||0)<36e5));
+    let done=0;
+    for(const [chain,pool] of due){
+      cache.progress=`${list.length-due.length+done} de ${list.length}`; renderAlts(cache);
+      try{ const row=await analysePool(chain,pool); cache.pools[pool]={at:Date.now(),row}; }
+      catch(e){ console.warn("alternativa",pool,e); }
+      done++; localStorage.setItem("pools-alt3",JSON.stringify(cache));
+    }
+    cache.progress=null; cache.missing=list.filter(([,pool])=>!cache.pools[pool]).length;
+    localStorage.setItem("pools-alt3",JSON.stringify(cache)); renderAlts(cache);
+  } finally { altBusy=false; }
+}
+function renderAlts({pools,progress,missing}){
+  const entries=Object.values(pools), rows=entries.map(e=>e.row).filter(Boolean);
+  const status=progress?`Calculando… ${progress} pools (tarda un par de minutos)`:missing?`Faltan ${missing} pools; se reintentan en un minuto`:`Actualizado a las ${new Date(Math.max(...entries.map(e=>e.at))).toLocaleTimeString("es-ES")}`;
+  if(!rows.length){ $("altsum").innerHTML=""; $("alts").innerHTML=`<span class="muted">${status}</span>`; return; }
+  const mine=rows.find(r=>r.mine), sorted=[...rows].sort((a,b)=>b.apr30-a.apr30);
+  const better=mine?sorted.filter(r=>!r.mine && r.apr7>mine.apr7 && r.apr30>mine.apr30):[];
+  $("altsum").innerHTML = !mine ? "" : progress ? `<span class="muted">Comparando…</span>` : better.length
+    ? `<b>${better.length>1?better.length+" pools superan":"1 pool supera"} a la tuya en fees</b> tanto a 7 como a 30 días. La tuya: ${num(mine.apr7,0)} % y ${num(mine.apr30,0)} % anual.`
+    : `<b>Ninguna supera a la tuya</b> a la vez a 7 y a 30 días (${num(mine.apr7,0)} % y ${num(mine.apr30,0)} % anual).`;
+  $("alts").innerHTML=`<table><tr><th>Pool</th><th>Exposición</th><th>Liquidez total</th><th>Fees 7 d</th><th>Fees 30 d</th><th>Cartera 30 d</th></tr>`+
+    sorted.map(r=>`<tr${r.mine?' style="font-weight:600"':""}><td><a href="https://dexscreener.com/${r.chain}/${r.pool}" target="_blank" rel="noopener" style="color:var(--s1)">${esc(r.s0)}/${esc(r.s1)}</a>${r.mine?" (la tuya)":better.includes(r)?" ▲":""}<br><span class="muted">${r.dexName} · ${r.chain} · ${num(r.fee,2)} %</span></td><td style="text-align:left">${esc(exposure(r.s0,r.s1))}</td><td>${num(r.tvl/1000,0)} mil $</td><td>${num(r.apr7,0)} %</td><td>${num(r.apr30,0)} %</td><td class="${cls(r.move)}">${pct(r.move)}</td></tr>`).join("")+
+    `</table><div class="muted">${status}</div>`;
+}
+
+async function refresh(force){
+  if(busy){ if(force===true) setTimeout(()=>refresh(true),1000); return; } busy=true; $("status").textContent="Actualizando…";
+  store=load(); fearGreed(); alternatives();
+  const sources = [...DEXES, SOL];
+  const results = await Promise.allSettled([...DEXES.map(scan), scanSolana()]);
+  const failed = sources.filter((_,i)=>results[i].status==="rejected");
+  results.forEach(r=>{ if(r.status==="rejected") console.warn(r.reason); });
+  /* si una red falla, se conservan sus últimas cifras en vez de ponerlas a cero */
+  const list = results.flatMap((r,i)=> r.status==="fulfilled" ? r.value : last.filter(x=>x.dex.key===sources[i].key));
+  for(const x of list) await track(x);
+  if(!failed.length && list.length && list.every(x=>x.ready)){
+    store.totalDays = store.totalDays||{};
+    store.totalDays[today()] = [list.reduce((a,x)=>a+x.value,0), list.reduce((a,x)=>a+x.d.invested,0)].map(v=>Math.round(v*100)/100);
+  }
+  save(); last=list;
+  $("alerts").innerHTML = failed.length ? `<section class="card alert">⚠ No he podido leer: ${failed.map(f=>f.name+" ("+f.net+")").join(", ")}. Las cifras de esas redes pueden estar incompletas.</section>` : "";
+  if(list.length || !failed.length){ renderTotals(list); renderPools(list); }
+  renderChart();
+  $("status").textContent="Actualizado a las "+new Date().toLocaleTimeString("es-ES");
+  busy=false;
+}
+$("wallet").textContent=WALLET.slice(0,6)+"…"+WALLET.slice(-4)+" · "+SOL_WALLET.slice(0,4)+"…"+SOL_WALLET.slice(-4);
+$("refresh").onclick=()=>refresh();
+addEventListener("resize",renderChart);
+if(CFG.wallet){ renderChart(); refresh(); setInterval(()=>refresh(),60000); }
+else {
+  document.querySelector("main").innerHTML='<h1>Mis pools de liquidez</h1><form id="alta" class="card"><label style="flex:1;min-width:100%">Pega tu código<input name="codigo" required autocomplete="off" spellcheck="false"></label><button>Guardar</button><div class="muted" id="altamsg">Se guarda solo en este dispositivo.</div></form>';
+  document.getElementById("alta").addEventListener("submit",e=>{ e.preventDefault(); e.stopPropagation();
+    try{ guardarCodigo(new FormData(e.target).get("codigo")); location.reload(); }
+    catch(err){ document.getElementById("altamsg").textContent="Ese código no es válido. Cópialo entero."; } });
+}
+</script>
+</body>
+</html>
